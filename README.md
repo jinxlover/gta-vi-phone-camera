@@ -4,6 +4,12 @@ Everything for the in-game phone camera in one free, single-player mod.
 
 **Questions, ideas or complaints? Join the Discord: https://discord.gg/E8ymZpxKNc**
 
+| | |
+|---|---|
+| ![Sitting on the hood at dusk](images/sitting-on-the-hood.png) | ![Lying on the hood, seen from above](images/lying-on-the-hood.png) |
+
+*Both taken in the game with this mod.*
+
 - **Photo shoot:** you pose while the camera floats free. Lean on your car, sit or lie on the hood, or just stand there.
 - **14 more faces** in selfies and photo shoots: Wink, Grillz, Hyped, Screaming, Kiss, Crybaby, Puking, Electrocuted, Panic, Terrified, Stoned, Headbanger, Furious and Zombie.
 - **Look at the camera** in every pose, or look away.
