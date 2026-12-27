@@ -14,7 +14,7 @@ Everything for the in-game phone camera in one free, single-player mod.
 - **14 more faces** in selfies and photo shoots: Wink, Grillz, Hyped, Screaming, Kiss, Crybaby, Puking, Electrocuted, Panic, Terrified, Stoned, Headbanger, Furious and Zombie.
 - **Look at the camera** in every pose, or look away.
 - **The phone camera works in cars and on bikes,** plus quick driving selfies without the phone.
-- **Optional:** your photos can post themselves to your own Discord channel. Off until you set it up.
+- **Your photos stay in your game,** like normal phone photos. If you want, they can also post themselves to your own Discord channel. That's off until you set it up.
 
 ## Install
 
