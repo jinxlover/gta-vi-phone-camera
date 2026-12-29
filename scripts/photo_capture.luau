@@ -1,5 +1,5 @@
 --!nonstrict
--- Phone Camera 1.0 (VISE, scripts\photo_capture.luau). Everything for the phone's camera in one mod. Before 2026-12-26 these were five:
+-- Phone Camera 1.3.1 (VISE, scripts\photo_capture.luau). Everything for the phone's camera in one mod. Before 2026-12-26 these were five:
 -- Photo Capture, Selfie Faces, Photo Shoot, the phone's camera in a vehicle, and Driving Selfies.
 --   1. PHOTOS TO DISCORD   plugins\photo-capture.asi sends them; here are its on/off row and the word on screen.
 --   2. SELFIE FACES        14 more after the phone's own 7.
@@ -561,6 +561,25 @@ local FREE = {
 	{ "TOUGH", { N .. "pose_for_photo@solo@1m1f", "photo_solo_1m1f_hiphop_v3_ped_00", nil, 20.77, 5.0, 6.6 }, { N .. "pose_for_photo@solo@1f1m", "photo_solo_1f1m_tourist_v1_ped_00", nil, 10.83, 2.0, 3.6 }, "CASUAL" },
 	{ "SMART", { N .. "pose_for_photo@solo@1m1f", "photo_solo_1m1f_upscale_v2_ped_00", nil, 13.33, 2.2, 3.8 }, { N .. "pose_for_photo@solo@1f1m", "photo_solo_1f1m_upscale_v2_ped_00", nil, 6.93, 1.2, 2.8 } },
 }
+-- With the partner: { name, Jason's { set, clip, length, from, to }, Lucia's, where Lucia stands: right of Jason, ahead of him, turned by; where the camera goes: degrees to his left from
+-- straight ahead; true = the heads stay as they are (they touch, a turned head would go through the other) }. The first seven are the game's own clips for two, placed as those clips say
+-- (their mover tracks); in the others each has a pose of their own, as far apart as the elbows need. Seen on the real models: `partner poses`.
+local T, Q = N .. "interaction@couples@tame@stand", N .. "pose_for_photo@pair@2m1f"
+local PAIRS = {
+	{ "LEG UP", { Q, "loop_couplestourist_02_2m1f_ped_02" }, { Q, "loop_couplestourist_02_2m1f_ped_01" }, 0.373, 0.108, 94.75, 0 },
+	{ "LEANING IN", { T, "stand_var_03_loop_ped_01" }, { T, "stand_var_03_loop_ped_00" }, 0.345, 0.079, 44.9, 0, true },
+	{ "WRAPPED UP", { T, "stand_var_01_loop_ped_01" }, { T, "stand_var_01_loop_ped_00" }, 0.040, 0.225, -4.75, 0, true },
+	{ "HOLDING EACH OTHER", { T, "stand_var_02_loop_ped_01" }, { T, "stand_var_02_loop_ped_00" }, -0.026, 0.244, -176.0, 75 },
+	{ "HAND IN HAND", { T, "stand_var_04_idle_ped_01", nil, 17.2, 12.1, 13.3 }, { T, "stand_var_04_idle_ped_00", nil, 17.2, 12.1, 13.3 }, 0.020, 0.504, -174.4, 75 },
+	{ "HUG", { N .. "interaction@prototype@close_goodbye@warm-embrace@generic@stand@1m_1f", "action_ped_00", nil, 7.87, 4.4, 5.6 }, { N .. "interaction@prototype@close_goodbye@warm-embrace@generic@stand@1m_1f", "action_ped_01", nil, 7.87, 4.4, 5.6 }, 0.001, 0.635, 180.0, 65, true },
+	{ "FOREHEAD KISS", { T, "stand_var_02_idle_ped_01", nil, 17.17, 9.5, 11.1 }, { T, "stand_var_02_idle_ped_00", nil, 17.17, 9.5, 11.1 }, -0.026, 0.244, -176.0, -70, true },
+	{ "ARMS CROSSED", FREE[1][2], FREE[1][3], 0.673, 0.095, 16, 8 },
+	{ "ARMS CROSSED 2", FREE[2][2], FREE[2][3], 0.713, 0.100, 16, 8 },
+	{ "SHOWING OFF", FREE[4][2], FREE[4][3], -0.772, 0.109, -16, -8 },
+	{ "INFLUENCERS", FREE[5][2], FREE[5][3], 0.654, 0.092, 16, -62 },
+	{ "TOUGH", FREE[7][2], FREE[7][3], 0.663, 0.093, 16, 8 },
+	{ "SMART", FREE[8][2], FREE[8][3], 0.614, 0.086, 16, 8 },
+}
 -- how thick the body is around those places
 local R_PELVIS, R_CHEST, R_HEAD, R_THIGH, R_KNEE, R_HEEL, R_HAND = 0.13, 0.13, 0.11, 0.085, 0.065, 0.10, 0.035
 local SEAT = 0.11                      -- from the middle of the hips down to what one sits on
@@ -966,14 +985,36 @@ local function nearby()
 	end end
 	return found
 end
+-- Somebody asked for who only comes when the shoot is over: taken away again. Each entry is one person; the first to come is the first that was asked for.
+local late = {}
+local function too_late(D) table.insert(late, { model = D.model, c = D.c, known = D.known, till = now + 8 }) end
+local function sweep()
+	if #late == 0 then return end
+	local here = nearby()
+	for i = #late, 1, -1 do
+		local L, gone = late[i], false
+		for _, h in ipairs(here) do
+			if not L.known[tostring(h)] and valid(h) and string.upper(tostring(nat("ENTITY::GET_ENTITY_MODEL", "h->u64", h))) == string.upper(tostring(L.model)) then
+				local c = coords(h)
+				if c ~= nil and len(sub(c, L.c)) < 3 then
+					for _, o in ipairs(late) do o.known[tostring(h)] = true end
+					if S ~= nil then for _, o in ipairs({ S.double or false, S.other or false }) do if o then o.known[tostring(h)] = true end end end
+					nat("ENTITY::SET_ENTITY_VISIBLE", "h,b->", h, false)
+					delete_ped(h) gone = true say("somebody came too late: gone again") break
+				end
+			end
+		end
+		if gone or now > L.till then table.remove(late, i) end
+	end
+end
 -- A double of the player in the same clothes, made out of sight. D: { step, h, coll, req, t }; step "ready" or "failed" at the end.
-local function double_start()
-	local D = { step = "making", t = now, known = {}, model = nat("ENTITY::GET_ENTITY_MODEL", "h->u64", me) }
+local function double_start(who)
+	local D = { step = "making", t = now, known = {}, model = nat("ENTITY::GET_ENTITY_MODEL", "h->u64", who) }
 	local c = coords(me)
 	D.coll = nat("MISC::_REQUEST_OUTFIT_COLLECTION", "->i32")
 	if type(D.coll) ~= "number" then D.coll = nil end
-	if D.model == nil or c == nil or D.coll == nil or nat("MISC::_COPY_PED_OUTFIT_TO_COLLECTION", "h,i32->b", me, D.coll) ~= true then D.step = "failed" say("no double: the clothes can't be read") return D end
-	D.known[tostring(me)] = true
+	if D.model == nil or c == nil or D.coll == nil or nat("MISC::_COPY_PED_OUTFIT_TO_COLLECTION", "h,i32->b", who, D.coll) ~= true then D.step = "failed" say("no double: the clothes can't be read") return D end
+	D.known[tostring(me)], D.known[tostring(who)] = true, true
 	for _, h in ipairs(nearby()) do D.known[tostring(h)] = true end
 	D.c = c
 	if nat("VISE::_CREATE_PED", "u64,v3,f32->i32", D.model, c[1], c[2], c[3] + 0.6, 0.0) ~= 1 then D.step = "failed" say("no double: the game refused to make one") end
@@ -1009,19 +1050,40 @@ local function double_tick(D)
 end
 local function double_end(D)
 	if D.coll ~= nil then nat("MISC::_RELEASE_OUTFIT_COLLECTION", "i32->", D.coll) D.coll = nil end
-	if D.h ~= nil then delete_ped(D.h) D.h = nil end
+	if D.h ~= nil then delete_ped(D.h) D.h = nil elseif D.step == "making" then too_late(D) end
 end
 -- What the player holds or carries is not hidden with them: the phone would hang in the air.
 local SLOTS = { 0xE4B1CF68, 0xC9843C43, 0xE7D84DD3, 0x831E3BE5, 0x44E9A7F9, 0x6378D9B9 }      -- right hand, left hand, and four places on the back
-local function unseen()
-	nat("ENTITY::SET_ENTITY_VISIBLE", "h,b->", S.me, false)
-	local held_now = { nat("ENTITY::_GET_ENTITY_ATTACHED_TO_PED_RIGHT_HAND", "h->h", S.me) or false, nat("ENTITY::_GET_ENTITY_ATTACHED_TO_PED_LEFT_HAND", "h->h", S.me) or false }
-	for _, k in ipairs(SLOTS) do table.insert(held_now, nat("ENTITY::_GET_ENTITY_ATTACHED_AT_SLOT", "h,u32->h", S.me, k) or false) end
+local function hide(who, list, whose)
+	nat("ENTITY::SET_ENTITY_VISIBLE", "h,b->", who, false)
+	local held_now = { nat("ENTITY::_GET_ENTITY_ATTACHED_TO_PED_RIGHT_HAND", "h->h", who) or false, nat("ENTITY::_GET_ENTITY_ATTACHED_TO_PED_LEFT_HAND", "h->h", who) or false }
+	for _, k in ipairs(SLOTS) do table.insert(held_now, nat("ENTITY::_GET_ENTITY_ATTACHED_AT_SLOT", "h,u32->h", who, k) or false) end
 	for _, h in ipairs(held_now) do
 		if valid(h) then
-			if S.unseen[tostring(h)] == nil then say("hidden with the player: model %s", tostring(nat("ENTITY::GET_ENTITY_MODEL", "h->u64", h))) end
-			S.unseen[tostring(h)] = h nat("ENTITY::SET_ENTITY_VISIBLE", "h,b->", h, false) end
+			if list[tostring(h)] == nil then say("hidden with the %s: model %s", whose, tostring(nat("ENTITY::GET_ENTITY_MODEL", "h->u64", h))) end
+			list[tostring(h)] = h nat("ENTITY::SET_ENTITY_VISIBLE", "h,b->", h, false) end
 	end
+end
+local function unseen() hide(S.me, S.unseen, "player") end
+local function show_partner(s)      -- the real one is seen again, with what they hold
+	if s.mate_unseen == nil then return end
+	if valid(s.mate) then nat("ENTITY::SET_ENTITY_VISIBLE", "h,b->", s.mate, true) end
+	for _, h in pairs(s.mate_unseen) do if valid(h) then nat("ENTITY::SET_ENTITY_VISIBLE", "h,b->", h, true) end end
+	s.mate_unseen = nil
+end
+-- The partner when they are around: alive, seen, the other one of the two. While they are away the game keeps them at 4000, 4000, 2500, so the distance matters.
+local function partner()
+	local h = nat("PLAYER::_GET_PARTNER_PED", "->h")
+	if not valid(h) or same(h, me) then return nil, "there is none" end
+	local a, b = coords(me), coords(h)
+	if a == nil or b == nil then return nil, "no place" end
+	local away = len(sub(a, b))
+	if away > 30 then return nil, string.format("%.0f m away", away) end
+	if string.upper(tostring(nat("ENTITY::GET_ENTITY_MODEL", "h->u64", h))) == string.upper(tostring(nat("ENTITY::GET_ENTITY_MODEL", "h->u64", me))) then return nil, "looks like the player" end
+	if nat("ENTITY::IS_ENTITY_DEAD", "h->b", h) == true or nat("PED::IS_PED_RAGDOLL", "h->b", h) == true then return nil, "is down" end
+	if nat("ENTITY::IS_ENTITY_VISIBLE", "h->b", h) == false then return nil, "the game hides them" end
+	say("the partner is %.1f m away and joins", away)
+	return h
 end
 local function put(F, V)      -- fastens the person to the vehicle at this place, turned this way
 	local o = sub(F.o, V.o)
@@ -1061,8 +1123,10 @@ local function stop(why)
 			end
 		end
 	end)
+	pcall(show_partner, s)
 	if s.face ~= nil and same(s.body, s.me) and valid(s.me) then nat("PED::CLEAR_FACIAL_IDLE_ANIM_OVERRIDE", "h->", s.me) end
 	if s.double ~= nil then pcall(double_end, s.double) end
+	if s.other ~= nil then pcall(double_end, s.other) end
 	S = nil
 	if s.cam ~= nil then
 		nat("CAMERA::RENDER_SCRIPT_CAMS", "b,b,i32,b,b,i32->", false, false, 0, true, false, 0)
@@ -1089,9 +1153,9 @@ local function frame_it()
 		if p.how == "roof" then f = { -f[1], -f[2], 0 } end
 		f = unit({ f[1], f[2], 0 })
 	end
-	local wish = S.riding ~= nil and 4.2 or p.how == "free" and 2.7 or 3.2
+	local wish = S.riding ~= nil and 4.2 or p.two and 3.1 or p.how == "free" and 2.7 or 3.2
 	local best = nil
-	for _, turn in ipairs({ 0.35, -0.35, 0, 0.9, -0.9, 1.5, -1.5 }) do
+	for _, turn in ipairs(p.two and { 0, 0.3, -0.3, 0.7, -0.7, 1.2, -1.2 } or { 0.35, -0.35, 0, 0.9, -0.9, 1.5, -1.5 }) do
 		local d = { f[1] * cos(turn) - f[2] * sin(turn), f[1] * sin(turn) + f[2] * cos(turn), 0.10 }
 		d = unit(d)
 		local hit = ray(add(c, d, 0.3), add(c, d, wish + 0.3), WORLD + VEHICLES)
@@ -1105,6 +1169,47 @@ local function frame_it()
 	S.yaw, S.pitch = math.atan2(-v[1], v[2]), math.asin(clamp(v[3], -1, 1)) - 0.06
 	S.around = coords(S.body)
 end
+-- Room for two: the one who plays stays where they are, the other needs level floor and nothing in between. If need be the pair is turned round, the camera with them.
+local function room_for_two(p)
+	if p.spot ~= nil then return p.spot ~= false end
+	local c, t = S.home, p.two
+	local floor_z = ground(c, 0.3, 1.8)
+	p.spot = false
+	if floor_z == nil then return false end
+	for _, g in ipairs({ 0, 0.8, -0.8, 1.6, -1.6, 2.4, -2.4, math.pi }) do
+		local a = S.heading + g - t.cam      -- the way Jason faces
+		local k = S.col == 1 and 1 or -1
+		local o = { c[1] + k * (t.x * cos(a) - t.y * sin(a)), c[2] + k * (t.x * sin(a) + t.y * cos(a)), c[3] }
+		local z = ground(o, 0.3, 1.8)
+		if z ~= nil and abs(z - floor_z) <= 0.12 then
+			o[3] = c[3] + z - floor_z
+			local way, fine = sub(o, c), true
+			way = unit({ way[1], way[2], 0 })
+			for _, up in ipairs({ -0.55, 0, 0.45 }) do
+				if ray({ c[1], c[2], c[3] + up }, { o[1] + way[1] * 0.4, o[2] + way[2] * 0.4, o[3] + up }, WORLD + VEHICLES) ~= nil then fine = false break end
+			end
+			if fine then
+				local h = S.heading + g
+				p.spot = { o = o, h = S.col == 1 and a + t.turn or a, mine = S.col == 1 and a or a + t.turn, g = g }
+				p.F = { o = { (c[1] + o[1]) / 2, (c[2] + o[2]) / 2, (c[3] + o[3]) / 2 }, f = { -sin(h), cos(h), 0 }, r = { cos(h), sin(h), 0 }, u = { 0, 0, 1 } }
+				return true
+			end
+		end
+	end
+	say("%s: no room for two here", p.name)
+	return false
+end
+local function next_pose(from)      -- the next one that has room, or nil
+	for k = 1, #S.poses do
+		local i = (from + k - 1) % #S.poses + 1
+		if S.poses[i].two == nil or room_for_two(S.poses[i]) then return i end
+	end
+	return nil
+end
+local function act(p, blend)      -- the pose begins, for both in the same frame
+	play(S.body, p.set, p.clip, p.from, blend, p.till == nil, true)
+	if p.two then play(S.other.h, p.two.set, p.two.clip, p.two.from, blend, p.till == nil, true) end
+end
 local function show_pose(i)      -- a cut to the next pose: nobody is seen sliding there
 	local p = S.poses[i]
 	S.i, S.pose, S.t0, S.checks, S.shift = i, p, now, 0, { 0, 0, 0 }
@@ -1112,7 +1217,13 @@ local function show_pose(i)      -- a cut to the next pose: nobody is seen slidi
 	if p.how == "free" then
 		home()
 		nat("ENTITY::FREEZE_ENTITY_POSITION", "h,b->", S.body, true)
-		play(S.body, p.set, p.clip, p.from, 0, p.till == nil, true)
+		if p.two then
+			local o, w = S.other.h, p.spot
+			nat("ENTITY::SET_ENTITY_HEADING", "h,f32->", S.body, w.mine)
+			nat("ENTITY::SET_ENTITY_COORDS_NO_OFFSET", "h,v3,b,b,b,f32->", o, w.o[1], w.o[2], w.o[3], false, false, false, 0.0)
+			nat("ENTITY::SET_ENTITY_HEADING", "h,f32->", o, w.h)
+		end
+		act(p, 0)
 	else
 		nat("ENTITY::FREEZE_ENTITY_POSITION", "h,b->", S.body, false)      -- it is fastened instead
 		nat("ENTITY::SET_ENTITY_NO_COLLISION_ENTITY", "h,h,b->", S.body, p.V.h, false)
@@ -1122,8 +1233,10 @@ local function show_pose(i)      -- a cut to the next pose: nobody is seen slidi
 	end
 	S.again = 0
 	caption, caption_for = p.name .. "  " .. i .. "/" .. #S.poses, 2.6
-	if S.place == nil or len(sub(S.place, p.F.o)) > 0.8 then frame_it() end
-	S.place = p.F.o
+	if S.other ~= nil and S.other.step == "ready" then nat("ENTITY::SET_ENTITY_VISIBLE", "h,b->", S.other.h, p.two ~= nil) end
+	-- the camera stays where it is, unless the pose is somewhere else, turned round, or for one more or one fewer
+	if S.place == nil or len(sub(S.place, p.F.o)) > (p.two and 0.5 or 0.8) or S.was_two ~= (p.two ~= nil) or (p.two and S.was_turned ~= p.spot.g) then frame_it() end
+	S.place, S.was_two, S.was_turned = p.F.o, p.two ~= nil, p.two and p.spot.g
 	say("pose %d of %d: %s%s", i, #S.poses, p.name, p.side and string.format(", %s, %.0f mm from touching", p.side, (p.gap or 0) * 1000) or "")
 end
 -- The real hips against where they should be. A wrong place is put right; one that can't be is taken out, so nobody is ever left hanging in the air.
@@ -1154,11 +1267,13 @@ local function check()
 		show_pose(clamp(S.i, 1, #S.poses))
 	end
 end
-local function clean(p)      -- keeps the clips of a pose loaded
+local clean, loaded
+function clean(p)      -- keeps the clips of a pose loaded
 	local d = J(p.set)
 	if not S.asked[d] then S.asked[d] = true nat("STREAMING::REQUEST_ANIM_DICT", "u32->", d) end
+	if p.two then clean(p.two) end
 end
-local function loaded(p) return nat("STREAMING::HAS_ANIM_DICT_LOADED", "u32->b", J(p.set)) == true end
+function loaded(p) return nat("STREAMING::HAS_ANIM_DICT_LOADED", "u32->b", J(p.set)) == true and (p.two == nil or loaded(p.two)) end
 -- the vehicle you stand at
 local near = buffer.create(64)
 local function beside()
@@ -1216,7 +1331,24 @@ local function start(riding)
 		table.insert(S.poses, p)
 	end
 	for _, p in ipairs(S.poses) do clean(p) end
-	S.double = double_start()
+	S.solo = S.poses
+	S.double = double_start(me)
+	local why
+	S.mate, why = partner()
+	if S.mate ~= nil then
+		S.duo, S.with = {}, true      -- with the partner unless they are sent away
+		for _, q in ipairs(PAIRS) do
+			local m, o = q[col + 1], q[4 - col]
+			local p = { name = q[1], how = "free", set = m[1], clip = m[2], F = F, from = 0, keep = q[8],
+				two = { set = o[1], clip = o[2], from = 0, x = q[4], y = q[5], turn = math.rad(q[6]), cam = math.rad(q[7]) } }
+			if m[5] ~= nil then
+				p.from, p.till = m[5] / m[4], math.min(m[6] - m[5], o[6] - o[5])
+				p.two.from = o[5] / o[4]
+			end
+			clean(p)
+			table.insert(S.duo, p)
+		end
+	else say("no partner in this one: %s", why) end
 	-- how high the ankles are over the floor, in these shoes
 	local floor_z, l, r = ground(c, 0.3, 1.6), bone(me, "skel_l_foot"), bone(me, "skel_r_foot")
 	local sole = 0.085
@@ -1249,18 +1381,20 @@ local function photo_tick()
 end
 -- Head and eyes to the camera: the game's own look-at, with the same numbers its scripts fill in (48391B87:A9F1). No person in it (0x10 stays empty) = a place in the world.
 -- At 0x24: 32 as the game's scripts have it, and 64. Without 64 the head stays put in clips that carry the mark LookIkControl, all "photo" poses among them
--- (read in the program at 47BF95 and 47C19C, 2026-12-26; the owner saw it: he looked in the leaning and arms-crossed poses, not in the photo ones).
+-- (read in the program at 47BF95 and 47C19C, 2026-12-26; seen in the game: he looked in the leaning and arms-crossed poses, not in the photo ones).
 -- A request lasts 0.6 s and is sent again every 0.1 s, so the look follows the camera and lets go by itself.
 local look_buffer = buffer.create(128)
 local LOOK = { [0x30] = 2, [0x34] = 1, [0x38] = 1, [0x3C] = 1, [0x44] = 3, [0x48] = 2, [0x4C] = 2, [0x50] = 3, [0x5C] = 3, [0x60] = 2, [0x64] = 3, [0x68] = 3 }
 local function look()
-	if tapped(R3) then
+	local click = tapped(R3)
+	if click and S.pose ~= nil and S.pose.keep then caption, caption_for = "NOT IN THIS POSE", 2
+	elseif click then
 		S.look = not S.look
 		S.looked_at = nil
 		caption, caption_for = S.look and "LOOKING AT THE CAMERA" or "LOOKING AWAY", 2
 		say("looking at the camera: %s", tostring(S.look))
 	end
-	if not S.look or (S.looked_at ~= nil and now - S.looked_at < 0.1) then return end
+	if not S.look or (S.pose ~= nil and S.pose.keep) or (S.looked_at ~= nil and now - S.looked_at < 0.1) then return end
 	S.looked_at = now
 	local b = look_buffer
 	buffer.fill(b, 0, 0)
@@ -1268,6 +1402,7 @@ local function look()
 	buffer.writei32(b, 0x20, -1) buffer.writeu32(b, 0x24, 32 + 64) buffer.writei32(b, 0x2C, 600)
 	for at, v in pairs(LOOK) do buffer.writeu32(b, at, v) end
 	nat("IK::_INVERSE_KINEMATICS_REQUEST_LOOK_AT", "h,buf->", S.body, b)
+	if S.pose ~= nil and S.pose.two then nat("IK::_INVERSE_KINEMATICS_REQUEST_LOOK_AT", "h,buf->", S.other.h, b) end
 end
 -- The faces of the selfie camera, on whoever poses. Square: the next one, after the last one their own again.
 -- Nobody knows whether the game repeats a face clip by itself, so it is put on again just before it would end.
@@ -1283,12 +1418,19 @@ local function face_tick()
 		face_soon(0, 0.3)
 	end
 	if S.face == nil or S.wear == nil or S.wear[1] == nil or now < S.wear[1] then return end
-	local f, k = FACES[S.face], S.col * 2
-	local set, clip = OWN_FACE[S.col][1], OWN_FACE[S.col][2]
-	if f ~= nil then set, clip = f[k], f[k + 1] end
-	clean({ set = set })
-	if not loaded({ set = set }) then S.wear[1] = now + 0.1 return end
-	nat("PED::PLAY_FACIAL_ANIM", "h,u32,u32->", S.body, J(clip), J(set))
+	local f = FACES[S.face]
+	local function wear(who, col)      -- false: its clips aren't here yet
+		local set, clip = OWN_FACE[col][1], OWN_FACE[col][2]
+		if f ~= nil then set, clip = f[col * 2], f[col * 2 + 1] end
+		clean({ set = set })
+		if not loaded({ set = set }) then return false end
+		if who ~= nil then nat("PED::PLAY_FACIAL_ANIM", "h,u32,u32->", who, J(clip), J(set)) end
+		return true
+	end
+	local two = S.pose ~= nil and S.pose.two ~= nil
+	if not wear(nil, S.col) or (two and not wear(nil, 3 - S.col)) then S.wear[1] = now + 0.1 return end
+	wear(S.body, S.col)
+	if two then wear(S.other.h, 3 - S.col) end
 	table.remove(S.wear, 1)
 	if #S.wear == 0 and f ~= nil then face_soon((SHORT[f[1]] or 5) - 0.15) end
 end
@@ -1321,7 +1463,13 @@ local function fly(dt)      -- the floating camera
 				way = unit(axis)
 				want = add(S.p, axis, dt * 1.7)
 				local from, chest = len(sub(S.p, c)), len(sub(want, add(c, { 0, 0, 1 }, 0.3)))
-				if ray(S.p, add(want, way, 0.22), WORLD + VEHICLES) == nil and (len(sub(want, c)) < 12 or len(sub(want, c)) < from) and (chest > 0.45 or chest > len(sub(S.p, add(c, { 0, 0, 1 }, 0.3)))) then S.p = want break end
+				local clear_of_two = true
+				if S.pose ~= nil and S.pose.two then
+					local q = add(S.pose.spot.o, { 0, 0, 1 }, 0.3)
+					local d2 = len(sub(want, q))
+					clear_of_two = d2 > 0.45 or d2 > len(sub(S.p, q))
+				end
+				if clear_of_two and ray(S.p, add(want, way, 0.22), WORLD + VEHICLES) == nil and (len(sub(want, c)) < 12 or len(sub(want, c)) < from) and (chest > 0.45 or chest > len(sub(S.p, add(c, { 0, 0, 1 }, 0.3)))) then S.p = want break end
 			end
 		end
 	end
@@ -1344,6 +1492,7 @@ local function step(dt)
 	photo_tick()
 	me = nat("PLAYER::PLAYER_PED_ID", "->h")
 	if not valid(me) then return stop("nobody there") end
+	sweep()
 	local state = nat("MOBILE::_GET_MOBILE_PHONE_STATE_FOR_PED", "h->i32", me)
 	local camera = state == 13
 	local inside = nat("PED::IS_PED_IN_ANY_VEHICLE", "h,b,b,b->b", me, false, false, false) == true
@@ -1384,6 +1533,23 @@ local function step(dt)
 	if S.own and now - circle_at < 0.2 then return stop("closed") end
 	if S.V ~= nil and S.on and (not valid(S.V.h) or (nat("ENTITY::GET_ENTITY_SPEED", "h->f32", S.V.h) or 0) > 1) then return stop("the vehicle left") end
 	if S.double ~= nil and S.double.step ~= "ready" and S.double.step ~= "failed" then double_tick(S.double) end
+	if S.mate ~= nil and S.other == nil and not S.mate_failed and (S.double == nil or S.double.step ~= "making") then      -- one after the other: two made in the same place would push each other
+		if valid(S.mate) then S.other = double_start(S.mate) else S.mate_failed = true end
+	end
+	if S.other ~= nil then
+		if S.other.step ~= "ready" and S.other.step ~= "failed" then double_tick(S.other) end
+		if S.other.step == "failed" or (S.other.step == "ready" and not valid(S.other.h)) then
+			say("the partner can't be in this one")
+			local had = S.pose ~= nil and S.pose.two ~= nil
+			double_end(S.other)
+			show_partner(S)
+			S.other, S.mate_failed, S.with, S.duo, S.want = nil, true, false, nil, nil
+			S.poses = S.solo
+			caption, caption_for = S.col == 1 and "LUCIA CAN'T JOIN RIGHT NOW" or "JASON CAN'T JOIN RIGHT NOW", 3
+			if had then show_pose(1) end
+		end
+	end
+	if S.mate_unseen ~= nil and valid(S.mate) then hide(S.mate, S.mate_unseen, "partner") end
 	if S.unseen ~= nil then
 		unseen()
 		if not valid(S.body) then return stop("the double is gone") end
@@ -1409,21 +1575,65 @@ local function step(dt)
 			if S.double.step == "failed" then double_end(S.double) S.double = nil S.began = now
 			elseif S.double.step ~= "ready" then return end
 		end
-		if loaded(S.poses[1]) then
+		if S.mate ~= nil and not S.mate_failed and now - S.began < 14 then      -- both come into the picture together
+			if S.other == nil or S.other.step ~= "ready" then return end
+			local all = true
+			for _, p in ipairs(S.duo) do if not loaded(p) then all = false break end end
+			if not all then return end
+		end
+		local first = 1
+		if S.other ~= nil and S.other.step == "ready" and S.with then
+			S.poses = S.duo
+			first = loaded(S.duo[1]) and next_pose(0) or nil
+			if first == nil then
+				S.poses, S.with, first = S.solo, false, 1
+				caption, caption_for = "NO ROOM FOR TWO HERE", 3
+			end
+		else S.with = false end
+		if loaded(S.poses[first]) then
+			if S.mate ~= nil and not S.mate_failed then S.mate_unseen = {} hide(S.mate, S.mate_unseen, "partner") end
 			if S.double ~= nil then      -- the change-over, all in this frame
 				S.body, S.unseen = S.double.h, {}
 				nat("ENTITY::FREEZE_ENTITY_POSITION", "h,b->", S.me, true)
 				unseen()
 				nat("ENTITY::SET_ENTITY_VISIBLE", "h,b->", S.body, true)
 			end
-			show_pose(1)
-			fly(dt) elseif now - S.began > 12 then return stop("the pose didn't load") end
+			local told = caption_for > 0 and caption or nil
+			show_pose(first)
+			if told then caption, caption_for = told, 3 end
+			fly(dt) elseif now - S.began > 18 then return stop("the pose didn't load") end
 		return
 	end
 	look()
 	face_tick()
 	-- the left stick's click: the next pose. D-pad left/right stays the phone's own filter.
-	if tapped(L3) and #S.poses > 1 then S.want = (S.want or S.i) % #S.poses + 1 end
+	-- With the partner around: held down, it sends them away, or calls them back.
+	if S.duo == nil or S.other == nil then
+		if tapped(L3) and #S.poses > 1 then S.want = (S.want or S.i) % #S.poses + 1 end
+	else
+		local h, b = held(L3), before[L3]
+		before[L3] = h
+		if h and b == false then S.pressed = now end
+		if h and S.pressed ~= nil and now - S.pressed > 0.45 then
+			S.pressed = nil
+			S.last = S.last or {}
+			S.last[S.with] = S.i
+			S.poses = S.with and S.solo or S.duo
+			local i = (S.last[not S.with] or 1) - 1
+			i = next_pose(i)
+			if i == nil then      -- only for two: no room any more
+				S.poses, S.want = S.solo, nil
+				caption, caption_for = "NO ROOM FOR TWO HERE", 3
+			else
+				S.with, S.want = not S.with, i
+				S.hint = now
+				say(S.with and "the partner is back" or "on your own now")
+			end
+		elseif not h and S.pressed ~= nil then
+			S.pressed = nil
+			S.want = next_pose(S.want or S.i) or S.i
+		end
+	end
 	if S.want ~= nil and loaded(S.poses[S.want]) then local w = S.want S.want = nil show_pose(w) if S.face ~= nil then face_soon(0.02, 0.2) end end
 	if tapped(R2) then
 		caption_for, S.hint = 0, -99
@@ -1434,14 +1644,15 @@ local function step(dt)
 	if S.riding == nil then
 		check()
 		local p = S.pose
-		if p.till ~= nil and now - S.t0 > p.till - 0.1 then S.t0 = now play(S.body, p.set, p.clip, p.from, 0.45, false, true) S.checks = 9 if S.face ~= nil then face_soon(0.02) end
+		if p.till ~= nil and now - S.t0 > p.till - 0.1 then S.t0 = now act(p, 0.45) S.checks = 9 if S.face ~= nil then face_soon(0.02) end
 		elseif now - S.t0 > 0.8 and now - (S.looked or 0) > 0.5 then
 			S.looked = now
-			if nat("ENTITY::IS_ENTITY_PLAYING_ANIM", "h,u32,u32,i32->b", S.body, J(p.set), J(p.clip), 1) ~= true then
+			if nat("ENTITY::IS_ENTITY_PLAYING_ANIM", "h,u32,u32,i32->b", S.body, J(p.set), J(p.clip), 1) ~= true
+				or (p.two and nat("ENTITY::IS_ENTITY_PLAYING_ANIM", "h,u32,u32,i32->b", S.other.h, J(p.two.set), J(p.two.clip), 1) ~= true) then
 				S.again = S.again + 1
 				if S.again > 4 then return stop("the game won't keep the pose") end
 				say("the pose was dropped, once more")
-				play(S.body, p.set, p.clip, p.from or 0, 0.1, p.till == nil, p.how ~= "rest")
+				if p.two then act(p, 0.1) else play(S.body, p.set, p.clip, p.from or 0, 0.1, p.till == nil, p.how ~= "rest") end
 			end
 		end
 	end
@@ -1484,7 +1695,9 @@ UI.hud(function()
 		if S ~= nil and caption_for > 0 then words(caption, Draw.width() / 2, 900, 34, clamp(caption_for / 0.4, 0, 1), "center") end
 		if S ~= nil and S.hint ~= nil and now - S.hint < 7 then
 			local a = clamp((7 - (now - S.hint)) / 0.5, 0, 1)
-			if S.riding ~= nil then row({ { 0, "Face" }, { 2, "Look" } }, 960, a) else row({ { 1, "Pose" }, { 0, "Face" }, { 2, "Look" } }, 960, a) end
+			if S.riding ~= nil then row({ { 0, "Face" }, { 2, "Look" } }, 960, a) elseif S.duo ~= nil and S.other ~= nil then
+				row({ { 1, "Pose" }, { 1, S.with and "Hold: solo" or S.col == 1 and "Hold: with Lucia" or "Hold: with Jason" }, { 0, "Face" }, { 2, "Look" } }, 960, a)
+			else row({ { 1, "Pose" }, { 0, "Face" }, { 2, "Look" } }, 960, a) end
 		end
 		if S == nil and opened ~= nil and hint_for > 0 then
 			local a = clamp(hint_for / 0.5, 0, 1)
